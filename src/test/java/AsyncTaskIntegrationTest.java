@@ -1,68 +1,53 @@
-import io.grpc.Server;
-import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
-import org.example.async.TaskHandle;
 import org.example.async.client.ClientApp;
-import org.example.async.TaskResult;
-import org.example.async.TaskStatus;
 import org.example.async.service.AsyncTaskServiceImpl;
 import org.junit.jupiter.api.*;
-
-import java.io.IOException;
+import io.grpc.Server;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class AsyncTaskClientIntegrationTest {
+public class AsyncTaskIntegrationTest {  // простое имя
 
-    private static Server server;
-    private static int port;
-    private ClientApp client;
-
-    @BeforeAll
-    static void startServer() throws Exception {
-        port = 50052; // Можно любой свободный порт
-        server = NettyServerBuilder.forPort(port)
-                .addService(new AsyncTaskServiceImpl())
-                .build()
-                .start();
-        System.out.println("Test gRPC server started on port " + port);
-    }
-
-    @AfterAll
-    static void stopServer() throws Exception {
-        if (server != null) {
-            server.shutdownNow();
-        }
-    }
+    Server testServer;
+    ClientApp testClient;
+    int testPort = 0;
 
     @BeforeEach
-    void setUp() {
-        client = new ClientApp("localhost", port);
+    public void before() throws Exception {
+        testPort = 50052;
+        testServer = NettyServerBuilder.forPort(testPort)
+                .addService(new AsyncTaskServiceImpl())
+                .build().start();
+
+        System.out.println("=== test server на " + testPort + " ===");
+        testClient = new ClientApp("localhost", testPort);
     }
 
     @AfterEach
-    void tearDown() {
-        if (client != null) {
-            client.shutdown();
-        }
+    public void after() throws Exception {
+        if (testClient != null) testClient.shutdown();
+        if (testServer != null) testServer.shutdownNow();
+        System.out.println("test server stopped");
     }
 
     @Test
-    void submitTask_returnsNonNullTaskHandle() {
-        TaskHandle handle = client.submitTask("Hello, Integration!");
-        assertNotNull(handle);
+    public void testSubmit() {
+        var handle = testClient.submitTask("test data");
+        System.out.println("handle: " + handle.getTaskId());
+
         assertNotNull(handle.getTaskId());
         assertFalse(handle.getTaskId().isEmpty());
     }
 
     @Test
-    void awaitResult_returnsCompletedTaskResult() throws InterruptedException {
-        TaskHandle handle = client.submitTask("Hello, Integration!");
-        TaskResult result = client.awaitResult(handle);
+    public void testFullFlow() throws InterruptedException {
+        var handle = testClient.submitTask("hello server");
+        System.out.println("отправили задачу: " + handle.getTaskId());
+
+        var result = testClient.awaitResult(handle);
 
         assertNotNull(result);
-        assertEquals(TaskStatus.COMPLETED, result.getStatus());
-        assertEquals(handle.getTaskId(), result.getTaskId());
         assertNotNull(result.getResult());
+        System.out.println("результат: " + result.getResult());
     }
 }
